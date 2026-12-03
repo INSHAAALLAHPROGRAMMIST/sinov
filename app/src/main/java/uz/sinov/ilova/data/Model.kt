@@ -5,7 +5,10 @@ data class Question(
     val correct: String,
     val wrong: List<String> = emptyList(),
     val note: String = "",
-)
+) {
+    /** Savol tahrirlansa kalit ham özgaradi va u xatolar röyxatidan çiqadi. */
+    val key: String get() = "$text\n$correct"
+}
 
 data class Settings(
     /** 0 — hamma savollar */
@@ -25,10 +28,17 @@ data class QuizSet(
     val createdAt: Long,
     val settings: Settings = Settings(),
     val last: LastResult? = null,
-)
+    /** Oxirgi marta xato javob berilgan savollarning kalitlari */
+    val weak: List<String> = emptyList(),
+) {
+    val weakQuestions: List<Question>
+        get() = weak.toSet().let { keys -> questions.filter { it.key in keys } }
+}
 
 data class ParseResult(
     val questions: List<Question>,
     /** Ötkazib yuborilgan joylar, foydalanuvçiga körsatiladi */
     val skipped: List<String> = emptyList(),
+    /** Fayl qanday talqin qilingani haqida eslatmalar */
+    val notes: List<String> = emptyList(),
 )

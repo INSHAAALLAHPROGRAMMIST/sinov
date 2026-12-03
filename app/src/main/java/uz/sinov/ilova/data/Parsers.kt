@@ -27,11 +27,20 @@ object Parsers {
         if (first < 0) return ParseResult(emptyList())
 
         val head = table[first].map(::key)
-        val offset = if (head.firstOrNull() in numberHeaders) 1 else 0
+        var offset = if (
+            head.firstOrNull() in numberHeaders ||
+            (head.firstOrNull() == "" && head.getOrNull(1) in questionHeaders)
+        ) 1 else 0
         val hasHeader = offset == 1 ||
             head.getOrNull(offset) in questionHeaders ||
             head.getOrNull(offset + 1) in answerHeaders
         val noteColumn = if (hasHeader) head.indexOfFirst { it in noteHeaders } else -1
+
+        val notes = mutableListOf<String>()
+        if (!hasHeader && looksNumbered(table.filter { row -> row.any { it.isNotEmpty() } })) {
+            offset = 1
+            notes += "1-ustun tartib raqami deb olindi. Notöğri bölsa, jadvalga sarlavha qatorini qöşing."
+        }
 
         val questions = mutableListOf<Question>()
         val skipped = mutableListOf<String>()
@@ -55,8 +64,16 @@ object Parsers {
                 note = if (noteColumn >= 0) row.getOrElse(noteColumn) { "" } else "",
             )
         }
-        return ParseResult(questions, skipped)
+        return ParseResult(questions, skipped, notes)
     }
+
+    /** Birinçi ustun 1, 2, 3 ... bölib, yana kamida ikki ustun töla bölsa — bu tartib raqami. */
+    private fun looksNumbered(rows: List<List<String>>): Boolean =
+        rows.size >= 3 && rows.withIndex().all { (i, row) ->
+            row.getOrElse(0) { "" }.trimEnd('.', ')') == "${i + 1}" &&
+                row.getOrElse(1) { "" }.isNotEmpty() &&
+                row.getOrElse(2) { "" }.isNotEmpty()
+        }
 
     fun distinctWrong(correct: String, wrong: List<String>): List<String> =
         wrong.map(::clean)

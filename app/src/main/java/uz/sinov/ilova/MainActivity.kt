@@ -5,10 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import uz.sinov.ilova.ui.DetailScreen
 import uz.sinov.ilova.ui.EditScreen
@@ -29,7 +32,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(model: AppViewModel = viewModel()) {
     val screen = model.screen
-    // Imtihon ekranining öz "orqaga" işlovçisi bor (tasdiq söraydi)
+    // Imtihon, tahrir va matn ekranlarining öz "orqaga" işlovçisi bor (tasdiq söraydi)
     BackHandler(enabled = screen != Screen.Home && screen != Screen.Quiz) { model.back() }
 
     when (screen) {
@@ -41,11 +44,12 @@ private fun App(model: AppViewModel = viewModel()) {
         Screen.Result -> ResultScreen(model)
     }
 
-    model.message?.let { text ->
+    model.message?.let { message ->
         AlertDialog(
             onDismissRequest = model::dismissMessage,
             confirmButton = { TextButton(onClick = model::dismissMessage) { Text("Tuşunarli") } },
-            text = { Text(text) },
+            title = { Text(message.title) },
+            text = { Text(message.text, modifier = Modifier.verticalScroll(rememberScrollState())) },
         )
     }
 }

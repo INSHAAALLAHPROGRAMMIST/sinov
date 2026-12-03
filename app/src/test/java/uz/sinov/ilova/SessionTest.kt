@@ -18,31 +18,67 @@ class SessionTest {
     private val questions = listOf(
         Question("a", "1", listOf("x", "y")),
         Question("b", "2", listOf("x", "y")),
+        Question("c", "3", listOf("x", "y")),
     )
 
     private fun start(settings: Settings) =
-        QuizBuilder.start("id", questions, questions, settings, now = 1_000, random = Random(1))!!
+        QuizBuilder.start("id", questions, questions, settings, random = Random(1))!!
+
+    private val ordered = Settings(shuffleQuestions = false)
 
     @Test
-    fun scoresAnswersAndTimeouts() {
-        var session = start(Settings(shuffleQuestions = false))
+    fun scoresAnswersAndTotalTime() {
+        var session = start(ordered)
 
-        session = session.answer("1", 2_000)
         // Ikkinçi bosiş javobni özgartirmaydi
-        session = session.answer("x", 2_100)
-        session = session.advance(3_000)
-        session = session.answer(null, 4_000).advance(6_000)
+        session = session.tick(1_000).answer("1").answer("x").advance()
+        session = session.tick(2_000).answer("x").advance()
+        session = session.tick(2_000).answer("3").advance()
 
         assertTrue(session.finished)
-        assertEquals(1, session.correctCount)
-        assertEquals(50, session.percent)
+        assertEquals(2, session.correctCount)
+        assertEquals(66, session.percent)
         assertEquals(listOf(1), session.mistakes)
         assertEquals(5, session.totalSeconds)
     }
 
     @Test
+    fun timerRunsOnlyThroughTicksAndExpiresIntoMistake() {
+        var session = start(ordered.copy(seconds = 10)).tick(4_000)
+        assertEquals(6_000L, session.questionMillisLeft)
+
+        session = session.tick(7_000)
+
+        assertTrue(session.answered)
+        assertNull(session.answers[0])
+        assertEquals(listOf(0), session.mistakes)
+        // Javobdan keyin savol vaqti ketmaydi, keyingi savol töliq vaqtdan boşlanadi
+        assertEquals(0L, session.tick(1_000).questionMillisLeft)
+        assertEquals(10_000L, session.advance().questionMillisLeft)
+    }
+
+    @Test
+    fun finishingEarlyScoresOnlyAnsweredQuestions() {
+        val session = start(ordered).answer("1").advance().finish()
+
+        assertEquals(1, session.answeredCount)
+        assertEquals(2, session.unansweredCount)
+        assertEquals(100, session.percent)
+        assertTrue(session.mistakes.isEmpty())
+    }
+
+    @Test
+    fun weakListGainsMistakesAndDropsSolved() {
+        val session = start(ordered).answer("1").advance().answer("x").advance().finish()
+
+        val weak = session.updatedWeak(listOf(questions[0].key, questions[2].key))
+
+        assertEquals(listOf(questions[2].key, questions[1].key), weak)
+    }
+
+    @Test
     fun examModeAdvancesAtOnceAndCountLimits() {
-        val session = start(Settings(count = 1, showAnswers = false)).answer("x", 2_000)
+        val session = start(Settings(count = 1, showAnswers = false)).answer("x")
 
         assertEquals(1, session.items.size)
         assertTrue(session.finished)
@@ -50,11 +86,7 @@ class SessionTest {
 
     @Test
     fun cannotAdvanceWithoutAnswer() {
-        val session = start(Settings(seconds = 10))
-
-        assertEquals(0, session.advance(2_000).index)
-        assertEquals(7_000L, session.remainingMillis(4_000))
-        assertEquals(0L, session.remainingMillis(60_000))
+        assertEquals(0, start(ordered).advance().index)
     }
 
     @Test
@@ -84,29 +116,34 @@ class SessionTest {
     fun singleQuestionWithoutOptionsCannotStart() {
         val lonely = listOf(Question("a", "1"))
 
-        assertNull(QuizBuilder.start("id", lonely, lonely, Settings(), now = 0))
+        assertNull(QuizBuilder.start("id", lonely, lonely, Settings()))
     }
 
     @Test
-    fun storeSavesAndLoads() {
+    fun storeSavesSetsAndUnfinishedSessions() {
         val dir = Files.createTempDirectory("sinov").toFile()
         val store = Store(dir)
         val set = QuizSet(
-            id = "one",
+            id = "id",
             title = "Test",
-            questions = questions + Question("c", "3", note = "izoh"),
+            questions = questions + Question("d", "4", note = "izoh"),
             createdAt = 5,
             settings = Settings(count = 2, seconds = 30, shuffleQuestions = false, showAnswers = false),
             last = LastResult(1, 2, 3),
+            weak = listOf(questions[1].key),
         )
+        val session = start(ordered.copy(seconds = 20)).tick(1_500).answer(null).advance().answer("2").tick(100)
 
         store.save(set)
         store.save(set.copy(title = "Yangi nom"))
+        store.saveSession(session)
         dir.resolve("broken.json").writeText("{")
 
         assertEquals(listOf(set.copy(title = "Yangi nom")), store.loadAll())
-        store.delete("one")
+        assertEquals(mapOf("id" to session), store.loadSessions())
+        store.delete("id")
         assertTrue(store.loadAll().isEmpty())
+        assertTrue(store.loadSessions().isEmpty())
         dir.deleteRecursively()
     }
 }

@@ -1,17 +1,21 @@
 package uz.sinov.ilova
 
+import android.content.Context
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * Dizaynni köz bilan tekşiriş uçun hamma ekranlarning rasmi: build/screens/.
@@ -22,7 +26,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreensTest {
 
-    @get:Rule
+    /** Oldingi testdan qolgan fayllar activity oçilişidan oldin tozalanadi. */
+    @get:Rule(order = 0)
+    val clean = object : ExternalResource() {
+        override fun before() {
+            File(ApplicationProvider.getApplicationContext<Context>().filesDir, "tests").deleteRecursively()
+        }
+    }
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<MainActivity>()
 
     private val model by lazy { ViewModelProvider(rule.activity)[AppViewModel::class.java] }
@@ -53,14 +65,9 @@ class ScreensTest {
         rule.waitForIdle()
     }
 
-    private fun shot(name: String) {
-        rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/screens/$name.png")
-    }
-
-    /** Dialog alohida oynada çiqadi, şuning uçun butun ekran olinadi. */
+    /** Butun ekran olinadi, şunda dialoglar ham körinadi. */
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun shotWithDialog(name: String) {
+    private fun shot(name: String) {
         rule.waitForIdle()
         captureScreenRoboImage("build/screens/$name.png")
     }
@@ -68,43 +75,53 @@ class ScreensTest {
     private fun tour(prefix: String) {
         shot("$prefix-01-bosh-bosh")
         act { open(Screen.Paste) }
-        shot("$prefix-02-matn-qoyish")
+        shot("$prefix-02-matn-joylash")
 
         act { importText("Ingliz tili: yakuniy imtihon savollari (grammatika)", sample) }
-        shotWithDialog("$prefix-03-qoshildi-xabari")
+        shot("$prefix-03-qoshildi-xabari")
         act { dismissMessage() }
-        shot("$prefix-04-test")
         val id = model.sets.first().id
+        shot("$prefix-04-test")
 
         act { open(Screen.Edit(id, 0)) }
         shot("$prefix-05-tahrir")
 
         act {
-            importText("Variantsiz", "15\tFifteen\n45\tForty-five\n99\tNinety-nine\n60\tSixty")
+            importText("Variantsiz", (1..60).joinToString("\n") { "Savol $it\tJavob $it" })
             dismissMessage()
         }
-        shot("$prefix-06-variantsiz-test")
-        act { open(Screen.Home) }
-        shot("$prefix-07-bosh-royxat")
+        shot("$prefix-06-katta-variantsiz-test")
 
         act {
             updateSettings(id, set(id)!!.settings.copy(shuffleQuestions = false, seconds = 30))
             startQuiz(id)
         }
-        shot("$prefix-08-savol")
+        shot("$prefix-07-savol")
         act { answer(session!!.current.options.first { it != session!!.current.question.correct }) }
-        shot("$prefix-09-xato-javob")
-        act { next() }
-        shot("$prefix-10-uzun-savol")
+        shot("$prefix-08-xato-javob")
+        rule.onNodeWithContentDescription("Orqaga").performClick()
+        shot("$prefix-09-toxtatildi")
+        act { leaveQuiz() }
+        shot("$prefix-10-davom-ettirish")
+        act { open(Screen.Home) }
+        shot("$prefix-11-bosh-royxat")
+
+        act {
+            resume(id)
+            next()
+        }
+        shot("$prefix-12-uzun-savol")
         act { answer(session!!.current.question.correct) }
-        shot("$prefix-11-togri-javob")
+        shot("$prefix-13-togri-javob")
         act {
             next()
             answer(null)
         }
-        shot("$prefix-12-vaqt-tugadi")
+        shot("$prefix-14-vaqt-tugadi")
         act { next() }
-        shot("$prefix-13-natija")
+        shot("$prefix-15-natija")
+        act { back() }
+        shot("$prefix-16-xatolar-tugmasi")
     }
 
     @Test

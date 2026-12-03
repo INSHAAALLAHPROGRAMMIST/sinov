@@ -9,6 +9,12 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
+/** Matni foydalanuvçiga özgarişsiz körsatiladigan xato. */
+class ImportException(message: String) : IllegalArgumentException(message)
+
+private const val UNSUPPORTED =
+    "Bu fayl turi öqilmaydi. Word (.docx), Excel (.xlsx), CSV yoki matn faylini tanlang."
+
 /** Word (.docx), Excel (.xlsx), CSV va oddiy matn fayllarini öqiydi. */
 object FileReader {
     const val MAX_BYTES = 20 * 1024 * 1024
@@ -20,13 +26,18 @@ object FileReader {
             return when {
                 "word/document.xml" in entries -> fromDocx(entries.getValue("word/document.xml"))
                 entries.keys.any { it.startsWith("xl/worksheets/") } -> Parsers.fromRows(xlsxRows(entries))
-                else -> throw IllegalArgumentException("Bu Word ham, Excel ham emas")
+                else -> throw ImportException(UNSUPPORTED)
             }
         }
         if (bytes.size >= 2 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte()) {
-            throw IllegalArgumentException("Eski .doc yoki .xls format. Faylni .docx yoki .xlsx qilib saqlang")
+            throw ImportException("Bu eski .doc yoki .xls format. Faylni .docx yoki .xlsx qilib saqlang.")
+        }
+        if (String(bytes, 0, minOf(bytes.size, 4), Charsets.US_ASCII) == "%PDF") {
+            throw ImportException(UNSUPPORTED)
         }
         val text = decode(bytes)
+        // Matn faylida nol belgi bölmaydi: rasm, arxiv va şunga öxşaşlar
+        if (0.toChar() in text) throw ImportException(UNSUPPORTED)
         return if (lower.endsWith(".csv")) Parsers.fromRows(Parsers.csvRows(text)) else Parsers.fromText(text)
     }
 
@@ -37,13 +48,21 @@ object FileReader {
         while (true) {
             val n = input.read(buffer)
             if (n < 0) break
-            require(out.size() + n <= limit) { "Fayl juda katta" }
+            if (out.size() + n > limit) throw ImportException("Fayl juda katta (20 MB dan oşmasin).")
             out.write(buffer, 0, n)
         }
         return out.toByteArray()
     }
 
     private fun decode(bytes: ByteArray): String {
+        // Windows'dagi "Unicode" matn fayli UTF-16 böladi
+        if (bytes.size >= 2) {
+            val first = bytes[0].toInt() and 0xFF
+            val second = bytes[1].toInt() and 0xFF
+            if ((first == 0xFF && second == 0xFE) || (first == 0xFE && second == 0xFF)) {
+                return String(bytes, Charsets.UTF_16)
+            }
+        }
         val utf8 = String(bytes, Charsets.UTF_8)
         val broken = 0xFFFD.toChar()
         return if (broken in utf8) String(bytes, Charset.forName("windows-1251")) else utf8
@@ -70,7 +89,7 @@ object FileReader {
 
     private fun xml(bytes: ByteArray): Element {
         val head = String(bytes, 0, minOf(bytes.size, 2048), Charsets.UTF_8)
-        require("<!DOCTYPE" !in head) { "Fayl tuzilişi notöğri" }
+        if ("<!DOCTYPE" in head) throw ImportException(UNSUPPORTED)
         val builder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
         return builder.parse(ByteArrayInputStream(bytes)).documentElement
     }
@@ -94,6 +113,7 @@ object FileReader {
         }
         val questions = mutableListOf<Question>()
         val skipped = mutableListOf<String>()
+        val notes = mutableListOf<String>()
         for (table in tables) {
             val rows = table.find("tr").map { row ->
                 row.find("tc").map { cell -> cell.find("p").joinToString(" ") { paragraphText(it) } }
@@ -101,8 +121,9 @@ object FileReader {
             val result = Parsers.fromRows(rows)
             questions += result.questions
             skipped += result.skipped
+            notes += result.notes
         }
-        return ParseResult(questions, skipped)
+        return ParseResult(questions, skipped, notes.distinct())
     }
 
     private fun paragraphText(paragraph: Element): String {
@@ -133,7 +154,7 @@ object FileReader {
             .mapNotNull { name -> sheetName.matchEntire(name)?.let { name to it.groupValues[1].toInt() } }
             .minByOrNull { it.second }
             ?.first
-            ?: throw IllegalArgumentException("Excel faylida varaq topilmadi")
+            ?: throw ImportException("Excel faylida varaq topilmadi.")
 
         return xml(entries.getValue(sheet)).find("row").map { row ->
             val cells = mutableMapOf<Int, String>()

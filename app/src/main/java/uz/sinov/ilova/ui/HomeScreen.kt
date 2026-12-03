@@ -1,5 +1,6 @@
 package uz.sinov.ilova.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -10,22 +11,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import uz.sinov.ilova.AppViewModel
@@ -36,6 +40,7 @@ fun HomeScreen(model: AppViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importFile(uri)
     }
+    var naming by rememberSaveable { mutableStateOf(false) }
 
     Page("Testlar") { padding ->
         LazyColumn(
@@ -50,17 +55,22 @@ fun HomeScreen(model: AppViewModel) {
                         enabled = !model.loading,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Fayldan qöşiş (Word, Excel)") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { model.open(Screen.Paste) },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Matn qöyiş") }
-                        OutlinedButton(
-                            onClick = model::newEmptySet,
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Bittalab kiritiş") }
+                    ButtonPair(
+                        first = "Matn joylaş",
+                        onFirst = { model.open(Screen.Paste) },
+                        second = "Qölda kiritiş",
+                        onSecond = { naming = true },
+                        enabled = !model.loading,
+                    )
+                    if (model.loading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                            Text("Fayl öqilyapti…")
+                        }
                     }
-                    if (model.loading) CircularProgressIndicator()
                 }
             }
             if (model.sets.isEmpty()) {
@@ -78,10 +88,43 @@ fun HomeScreen(model: AppViewModel) {
                         Text(set.title, style = MaterialTheme.typography.titleMedium)
                         val last = set.last?.let { " · oxirgi natija ${it.correct}/${it.total}" }.orEmpty()
                         Text("${set.questions.size} ta savol$last", style = MaterialTheme.typography.bodyMedium)
+                        model.saved[set.id]?.let {
+                            Text(
+                                "Tugallanmagan: ${it.answeredCount}/${it.items.size}",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (naming) {
+        var title by rememberSaveable { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("Yangi test") },
+            text = {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Test nomi") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        naming = false
+                        model.newEmptySet(title)
+                    },
+                    enabled = title.isNotBlank(),
+                ) { Text("Davom etiş") }
+            },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text("Bekor qiliş") } },
+        )
     }
 }
 
@@ -89,8 +132,17 @@ fun HomeScreen(model: AppViewModel) {
 fun PasteScreen(model: AppViewModel) {
     var title by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf("") }
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    fun leave() {
+        if (text.isBlank()) {
+            model.back()
+        } else {
+            confirmLeave = true
+        }
+    }
+    BackHandler { leave() }
 
-    Page("Matn qöyiş", onBack = model::back) { padding ->
+    Page("Matn joylaş", onBack = { leave() }) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -107,16 +159,17 @@ fun PasteScreen(model: AppViewModel) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                "Har savol # bilan, töğri javob + bilan, xato variantlar - bilan boşlanadi. " +
-                    "Izoh uçun =. Word yoki Excel'dan nusxalangan jadvalni ham qöyiş mumkin.\n\n" +
-                    "# 2 + 2 neçaga teng?\n- 3\n+ 4\n- 5",
-                style = MaterialTheme.typography.bodySmall,
-            )
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("Savollar") },
+                supportingText = {
+                    Text(
+                        "Har birini alohida qatorga yozing: savol # bilan, töğri javob + bilan, " +
+                            "xato variant - bilan, izoh = bilan. Word yoki Excel'dan nusxalangan " +
+                            "jadval ham böladi.\n\n# 2 + 2 neçaga teng?\n- 3\n+ 4\n- 5",
+                    )
+                },
                 minLines = 8,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -126,5 +179,15 @@ fun PasteScreen(model: AppViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Qöşiş") }
         }
+    }
+
+    if (confirmLeave) {
+        Confirm(
+            title = "Matn saqlanmasinmi?",
+            text = "Yozganlaringiz yöqoladi.",
+            confirm = "Çiqiş",
+            onConfirm = model::back,
+            onDismiss = { confirmLeave = false },
+        )
     }
 }

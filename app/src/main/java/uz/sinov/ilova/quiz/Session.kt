@@ -8,41 +8,67 @@ import kotlin.random.Random
 
 data class Item(val question: Question, val options: List<String>)
 
-/** Bitta imtihon holati. Har amal yangi nusxa qaytaradi. */
+/**
+ * Bitta imtihon holati. Har amal yangi nusxa qaytaradi.
+ *
+ * Vaqt devor soati bilan emas, [tick] bilan hisoblanadi: ilova fonda yoki tasdiq oynasi
+ * oçiq bölsa tick kelmaydi va vaqt ketmaydi, holatni saqlab keyin davom ettirsa ham böladi.
+ */
 data class Session(
     val setId: String,
     val items: List<Item>,
     val secondsPerQuestion: Int,
     val showAnswers: Boolean,
-    val startedAt: Long,
-    val questionStartedAt: Long,
+    /** Faqat xatolar ustida işlaş: testning oxirgi natijasini özgartirmaydi */
+    val mistakeRound: Boolean = false,
     val index: Int = 0,
     /** Savol raqami -> tanlangan variant; null — vaqt tugagan */
     val answers: Map<Int, String?> = emptyMap(),
-    val finishedAt: Long? = null,
+    val questionMillisLeft: Long = secondsPerQuestion * 1000L,
+    val elapsedMillis: Long = 0,
+    val finished: Boolean = false,
 ) {
     val current: Item get() = items[index]
     val answered: Boolean get() = index in answers
-    val finished: Boolean get() = finishedAt != null
-    val correctCount: Int get() = items.indices.count { answers[it] == items[it].question.correct }
-    val percent: Int get() = if (items.isEmpty()) 0 else correctCount * 100 / items.size
-    val totalSeconds: Int get() = (((finishedAt ?: startedAt) - startedAt) / 1000).toInt()
-    val mistakes: List<Int> get() = items.indices.filter { answers[it] != items[it].question.correct }
+    val answeredCount: Int get() = answers.size
+    val unansweredCount: Int get() = items.size - answers.size
+    val correctCount: Int get() = answers.count { (i, answer) -> answer == items[i].question.correct }
+    val percent: Int get() = if (answers.isEmpty()) 0 else correctCount * 100 / answeredCount
+    val totalSeconds: Int get() = (elapsedMillis / 1000).toInt()
+    val mistakes: List<Int> get() = answers.keys.filter { answers[it] != items[it].question.correct }.sorted()
 
-    fun remainingMillis(now: Long): Long =
-        (questionStartedAt + secondsPerQuestion * 1000L - now).coerceAtLeast(0)
-
-    /** Javob bir marta qabul qilinadi. Javob körsatilmaydigan rejimda darrov keyingisiga ötadi. */
-    fun answer(option: String?, now: Long): Session {
-        if (finished || answered) return this
-        val next = copy(answers = answers + (index to option))
-        return if (showAnswers) next else next.advance(now)
+    fun tick(millis: Long): Session {
+        if (finished || millis <= 0) return this
+        val timed = secondsPerQuestion > 0 && !answered
+        val left = if (timed) (questionMillisLeft - millis).coerceAtLeast(0) else questionMillisLeft
+        val next = copy(elapsedMillis = elapsedMillis + millis, questionMillisLeft = left)
+        return if (timed && left == 0L) next.answer(null) else next
     }
 
-    fun advance(now: Long): Session = when {
+    /** Javob bir marta qabul qilinadi. Javob körsatilmaydigan rejimda darrov keyingisiga ötadi. */
+    fun answer(option: String?): Session {
+        if (finished || answered) return this
+        val next = copy(answers = answers + (index to option))
+        return if (showAnswers) next else next.advance()
+    }
+
+    fun advance(): Session = when {
         finished || !answered -> this
-        index == items.lastIndex -> copy(finishedAt = now)
-        else -> copy(index = index + 1, questionStartedAt = now)
+        index == items.lastIndex -> copy(finished = true)
+        else -> copy(index = index + 1, questionMillisLeft = secondsPerQuestion * 1000L)
+    }
+
+    /** Oxirigaça yetmasdan yakunlaş: natija faqat javob berilgan savollar boyiça. */
+    fun finish(): Session = if (finished) this else copy(finished = true)
+
+    /** Töğri javob berilganlar röyxatdan çiqadi, xatolar qöşiladi. */
+    fun updatedWeak(previous: List<String>): List<String> {
+        val result = LinkedHashSet(previous)
+        for ((i, answer) in answers) {
+            val question = items[i].question
+            if (answer == question.correct) result.remove(question.key) else result.add(question.key)
+        }
+        return result.toList()
     }
 }
 
@@ -78,7 +104,7 @@ object QuizBuilder {
         questions: List<Question>,
         pool: List<Question>,
         settings: Settings,
-        now: Long,
+        mistakeRound: Boolean = false,
         random: Random = Random.Default,
     ): Session? {
         val ordered = if (settings.shuffleQuestions) questions.shuffled(random) else questions
@@ -93,8 +119,7 @@ object QuizBuilder {
             items = items,
             secondsPerQuestion = settings.seconds,
             showAnswers = settings.showAnswers,
-            startedAt = now,
-            questionStartedAt = now,
+            mistakeRound = mistakeRound,
         )
     }
 }

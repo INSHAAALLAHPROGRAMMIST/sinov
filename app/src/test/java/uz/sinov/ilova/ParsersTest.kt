@@ -5,6 +5,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uz.sinov.ilova.data.FileReader
+import uz.sinov.ilova.data.ImportException
 import uz.sinov.ilova.data.Parsers
 import uz.sinov.ilova.data.Question
 import java.io.ByteArrayOutputStream
@@ -108,6 +109,35 @@ class ParsersTest {
         )
 
         assertEquals(listOf(Question("s", "Ha", listOf("Yöq"))), result.questions)
+    }
+
+    @Test
+    fun unlabelledNumberColumnIsDetectedAndReported() {
+        val result = Parsers.fromRows(
+            listOf(listOf("1.", "s1", "j1"), listOf("2.", "s2", "j2"), listOf("3.", "s3", "j3")),
+        )
+
+        assertEquals(listOf(Question("s1", "j1"), Question("s2", "j2"), Question("s3", "j3")), result.questions)
+        assertEquals(1, result.notes.size)
+    }
+
+    @Test
+    fun numbersAsQuestionsAreNotTreatedAsNumbering() {
+        val rows = listOf(listOf("15", "Fifteen"), listOf("45", "Forty-five"), listOf("99", "Ninety-nine"))
+
+        val result = Parsers.fromRows(rows)
+
+        assertEquals("15", result.questions.first().text)
+        assertTrue(result.notes.isEmpty())
+    }
+
+    @Test
+    fun pdfIsRejectedWithOwnMessage() {
+        val error = assertThrows(ImportException::class.java) {
+            FileReader.parse("a.pdf", "%PDF-1.7 ...".toByteArray())
+        }
+
+        assertTrue(error.message!!.startsWith("Bu fayl turi"))
     }
 
     @Test
