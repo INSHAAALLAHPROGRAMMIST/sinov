@@ -55,6 +55,19 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // ScreensTest ekran rasmlarini build/screens/ ga yozadi
+            it.systemProperty("roborazzi.test.record", "true")
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            // Robolectric Android kutubxonasini test paytida yuklaydi; CI'dan Maven Central
+            // ba'zan javob bermaydi, şuning uçun Google'dagi nusxasidan olinadi
+            it.systemProperty("robolectric.dependency.repo.id", "google-maven-mirror")
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+        }
+    }
 }
 
 dependencies {
@@ -71,4 +84,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Android'dagi org.json JVM testlarida böş qobiq, şuning uçun haqiqiysi ulanadi
     testImplementation("org.json:json:20240303")
+
+    // Ekran rasmlari (ScreensTest)
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.36.0")
 }

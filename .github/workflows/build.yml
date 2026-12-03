@@ -25,6 +25,14 @@ jobs:
       - name: Testlar
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Ekran rasmlari
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekranlar
+          path: app/build/screens/
+          if-no-files-found: warn
+
       - name: Imzo kaliti
         if: github.event_name == 'workflow_dispatch'
         env:
