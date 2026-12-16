@@ -2,14 +2,14 @@
 
 Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose). Reklama, akkaunt va internet ruxsati yöq.
 
-## Yuklab olış
+## Yuklab oliş
 
-[Release sahifasi](https://github.com/INSHAAALLAHPROGRAMMIST/sinov/releases): hozirgi versiya **v0.1.11** (sinov versiyasi, Android 8.0+). `sinov-0.1.11.apk` faylini yuklab, telefonda oçing; Android «nomalum manbadan örnatiş»ga ruxsat söraşi mumkin. Eski versiya ustiga örnatiladi, testlaringiz saqlanadi.
+[Release sahifasi](https://github.com/INSHAAALLAHPROGRAMMIST/sinov/releases): hozirgi versiya **v0.1.11** (sinov versiyasi, Android 8.0+). `sinov-0.1.11.apk` faylini yuklab, telefonda oçing; Android «nomaʼlum manbadan örnatiş»ga ruxsat söraşi mumkin. Eski versiya ustiga örnatiladi, testlaringiz saqlanadi.
 
 ## Imkoniyatlar
 
 - Savol turlari: bitta javob, bir neça javob, yozma javob (son yoki matn), tartiblaş, moslaştiriş.
-- Mashq (javob darhol körinadi) va imtihon (javobni özgartiriş, ötkazib yuboriş, umumiy vaqt, ekran rasmini taqiqlaş) rejimlari.
+- Maşq (javob darhol körinadi) va imtihon (javobni özgartiriş, ötkazib yuboriş, umumiy vaqt, ekran rasmini taqiqlaş) rejimlari.
 - Mavzu va qiyinlik, mavzulardan teng miqdorda savol tanlaş, bir neça testni birlaştiriş.
 - 5 ballik baho, natijalar tarixi, eng köp xato qilingan savollar.
 - Test varaqasini javoblar kaliti bilan PDF qilib yuboriş.
@@ -66,6 +66,6 @@ har push'da testlarni yurgizadi, APK esa faqat qölda işga tuşirilganda yiğil
 
 ## Litsenziya
 
-Bu loyiha **Hippocratic License 3.0** (Copyleft va Military Activities modullari) hamda muallifning qö'şimça shartlari ostida beriladi: [`LICENSE`](LICENSE) (huquqiy kuçi inglizça matnda), özbekça tuşuntirma: [`LICENSE-uz.md`](LICENSE-uz.md).
+Bu loyiha **Hippocratic License 3.0** (Copyleft va Military Activities modullari) hamda muallifning qöşimça şartlari ostida beriladi: [`LICENSE`](LICENSE) (huquqiy kuçi inglizça matnda), özbekça tuşuntirma: [`LICENSE-uz.md`](LICENSE-uz.md).
 
 Qisqaça: kod bepul va oçiq, lekin **qurol va mudofaa sanoatida, insonlar hayotiga xavf soluvçi tizimlarda, harom oziq-ovqat sanoatida hamda inson axloqi, taʼlimi va tarbiyasiga ziyon yetkazuvçi sohalarda işlatilmaydi.** Bu litsenziya işlatiş sohasini çeklagani uçun «oçiq manba» (OSI) litsenziyasi emas. Ilovadan oddiy foydalanuvçi sifatida bemalol foydalanaverasiz.
