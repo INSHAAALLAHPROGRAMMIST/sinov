@@ -4,7 +4,7 @@ Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose). Reklama
 
 ## Yuklab olış
 
-[Release sahifasi](https://github.com/INSHAAALLAHPROGRAMMIST/sinov/releases): hozirgi versiya **v0.1.9** (sinov versiyasi, Android 8.0+). `sinov-0.1.9.apk` faylini yuklab, telefonda oçing; Android «nomalum manbadan örnatiş»ga ruxsat söraşi mumkin. Eski versiya ustiga örnatiladi, testlaringiz saqlanadi.
+[Release sahifasi](https://github.com/INSHAAALLAHPROGRAMMIST/sinov/releases): hozirgi versiya **v0.1.11** (sinov versiyasi, Android 8.0+). `sinov-0.1.11.apk` faylini yuklab, telefonda oçing; Android «nomalum manbadan örnatiş»ga ruxsat söraşi mumkin. Eski versiya ustiga örnatiladi, testlaringiz saqlanadi.
 
 ## Imkoniyatlar
 

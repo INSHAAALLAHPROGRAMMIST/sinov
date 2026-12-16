@@ -70,10 +70,9 @@ fun DetailScreen(model: AppViewModel, setId: String) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (unfinished != null) {
-                    OutlinedButton(onClick = { dialog = Dialog.RESTART }, modifier = Modifier.weight(1f)) {
-                        Text("Yangidan", textAlign = TextAlign.Center)
-                    }
-                    Button(onClick = { model.resume(setId) }, modifier = Modifier.weight(1.4f)) {
+                    // Öz enida turadi: aks holda kiçik ekranda söz ikkiga bölinib ketadi
+                    OutlinedButton(onClick = { dialog = Dialog.RESTART }) { Text("Yangidan") }
+                    Button(onClick = { model.resume(setId) }, modifier = Modifier.weight(1f)) {
                         Text(
                             "Davom etiş (${unfinished.answeredCount}/${unfinished.items.size})",
                             textAlign = TextAlign.Center,
