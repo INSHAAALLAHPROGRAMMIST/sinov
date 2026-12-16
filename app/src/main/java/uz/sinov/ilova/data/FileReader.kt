@@ -41,6 +41,13 @@ object FileReader {
         return if (lower.endsWith(".csv")) Parsers.fromRows(Parsers.csvRows(text)) else Parsers.fromText(text)
     }
 
+    /** Oddiy matn fayli bölsa matni, aks holda (Word, Excel, rasm va h.k.) null. */
+    fun plainText(bytes: ByteArray): String? {
+        val start = String(bytes, 0, minOf(bytes.size, 4), Charsets.ISO_8859_1)
+        if (start.startsWith("PK") || start.startsWith("%PDF") || start.startsWith("ÐÏ")) return null
+        return decode(bytes).takeIf { 0.toChar() !in it }
+    }
+
     /** Oqimni çegara bilan öqiydi: juda katta fayl xotirani töldirmasin. */
     fun readLimited(input: InputStream, limit: Int = MAX_BYTES): ByteArray {
         val out = ByteArrayOutputStream()

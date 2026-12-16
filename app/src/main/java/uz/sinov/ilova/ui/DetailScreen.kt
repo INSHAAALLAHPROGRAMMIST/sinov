@@ -1,6 +1,5 @@
 package uz.sinov.ilova.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,13 +8,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,8 +36,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import uz.sinov.ilova.AppViewModel
 import uz.sinov.ilova.Screen
-import uz.sinov.ilova.data.Parsers
-import uz.sinov.ilova.data.Question
+import uz.sinov.ilova.data.LEVELS
+import uz.sinov.ilova.data.SCALES
+import uz.sinov.ilova.data.Type
+import uz.sinov.ilova.quiz.QuizBuilder
 
 private enum class Dialog { NONE, RENAME, DELETE, RESTART }
 
@@ -54,7 +52,11 @@ fun DetailScreen(model: AppViewModel, setId: String) {
     val weak = set.weakQuestions.size
     val context = LocalContext.current
     var dialog by rememberSaveable { mutableStateOf(Dialog.NONE) }
-    val withoutOptions = set.questions.count { it.wrong.isEmpty() }
+    val withoutOptions = set.questions.count { it.type == Type.SINGLE && it.wrong.isEmpty() }
+    val topics = set.topics
+    val levels = set.questions.map { it.level }.filter { it > 0 }.distinct().sorted()
+    val available = QuizBuilder.filter(set.questions, settings).size
+    val exam = !settings.showAnswers
 
     Page(set.title, onBack = model::back) { padding ->
         LazyColumn(
@@ -62,17 +64,68 @@ fun DetailScreen(model: AppViewModel, setId: String) {
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val counts = listOf(10, 20, 30, 50).filter { it < set.questions.size } + 0
-                    Text("Savollar soni (jami ${set.questions.size})", style = MaterialTheme.typography.titleSmall)
+                    Choices(
+                        values = listOf(true, false),
+                        selected = settings.showAnswers,
+                        label = { if (it) "Mashq" else "Imtihon" },
+                        onSelect = { model.updateSettings(setId, settings.copy(showAnswers = it)) },
+                    )
+                    Text(
+                        if (exam) {
+                            "Natija oxirida körinadi, javobni özgartiriş mumkin."
+                        } else {
+                            "Har javobdan keyin töğrisi va izoh körsatiladi."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (topics.isNotEmpty()) {
+                        Text("Mavzular", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = settings.topics.isEmpty(),
+                                onClick = { model.updateSettings(setId, settings.copy(topics = emptyList())) },
+                                label = { Text("Hammasi") },
+                            )
+                            for (topic in topics) {
+                                val on = topic in settings.topics
+                                FilterChip(
+                                    selected = on,
+                                    onClick = {
+                                        val next = if (on) settings.topics - topic else settings.topics + topic
+                                        model.updateSettings(setId, settings.copy(topics = next))
+                                    },
+                                    label = { Text(topic) },
+                                )
+                            }
+                        }
+                    }
+                    if (levels.isNotEmpty()) {
+                        Text("Qiyinlik", style = MaterialTheme.typography.titleSmall)
+                        Choices(
+                            values = listOf(0) + levels,
+                            selected = settings.level,
+                            label = { if (it == 0) "Hammasi" else LEVELS[it] },
+                            onSelect = { model.updateSettings(setId, settings.copy(level = it)) },
+                        )
+                    }
+                    val counts = listOf(10, 20, 30, 50).filter { it < available } + 0
+                    Text("Savollar soni (mos keladigani $available)", style = MaterialTheme.typography.titleSmall)
                     // Tanlov bitta bölsa, tugma körsatilmaydi
                     if (counts.size > 1) {
                         Choices(
                             values = counts,
-                            selected = if (settings.count >= set.questions.size) 0 else settings.count,
+                            selected = if (settings.count >= available) 0 else settings.count,
                             label = { if (it == 0) "Hammasi" else "$it" },
                             onSelect = { model.updateSettings(setId, settings.copy(count = it)) },
                         )
                     }
+                    Text("Umumiy vaqt, daqiqa", style = MaterialTheme.typography.titleSmall)
+                    Choices(
+                        values = listOf(0, 10, 20, 30, 45, 60, 90),
+                        selected = settings.minutes,
+                        label = { if (it == 0) "Yöq" else "$it" },
+                        onSelect = { model.updateSettings(setId, settings.copy(minutes = it)) },
+                    )
                     Text("Har savolga vaqt, soniya", style = MaterialTheme.typography.titleSmall)
                     Choices(
                         values = listOf(0, 10, 20, 30, 60),
@@ -80,11 +133,20 @@ fun DetailScreen(model: AppViewModel, setId: String) {
                         label = { if (it == 0) "Yöq" else "$it" },
                         onSelect = { model.updateSettings(setId, settings.copy(seconds = it)) },
                     )
+                    Text("Baholaş (5, 4, 3 uçun eng kam foiz)", style = MaterialTheme.typography.titleSmall)
+                    Choices(
+                        values = SCALES.indices.toList(),
+                        selected = settings.scale,
+                        label = { i -> SCALES[i]?.let { (a, b, c) -> "$a/$b/$c" } ?: "Bahosiz" },
+                        onSelect = { model.updateSettings(setId, settings.copy(scale = it)) },
+                    )
                     Toggle("Savollarni aralaştiriş", settings.shuffleQuestions) {
                         model.updateSettings(setId, settings.copy(shuffleQuestions = it))
                     }
-                    Toggle("Töğri javobni darhol körsatiş", settings.showAnswers) {
-                        model.updateSettings(setId, settings.copy(showAnswers = it))
+                    if (exam) {
+                        Toggle("Ekran rasmini taqiqlaş", settings.secure) {
+                            model.updateSettings(setId, settings.copy(secure = it))
+                        }
                     }
                     if (withoutOptions > 0) {
                         Text(
@@ -104,7 +166,7 @@ fun DetailScreen(model: AppViewModel, setId: String) {
                     } else {
                         Button(
                             onClick = { model.startQuiz(setId) },
-                            enabled = set.questions.isNotEmpty(),
+                            enabled = available > 0,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Boşlaş") }
                     }
@@ -118,6 +180,13 @@ fun DetailScreen(model: AppViewModel, setId: String) {
                         onFirst = { model.open(Screen.Edit(setId, -1)) },
                         second = "Fayl qilib yuboriş",
                         onSecond = { model.shareIntent(setId)?.let { context.startActivity(it) } },
+                    )
+                    ButtonPair(
+                        first = "Natijalar tarixi",
+                        onFirst = { model.open(Screen.Stats(setId)) },
+                        second = "PDF qilib yuboriş",
+                        onSecond = { model.printPdf(setId) },
+                        enabled = set.questions.isNotEmpty(),
                     )
                     FlowRow {
                         TextButton(onClick = { dialog = Dialog.RENAME }) { Text("Nomini özgartiriş") }
@@ -139,7 +208,15 @@ fun DetailScreen(model: AppViewModel, setId: String) {
                         .padding(vertical = 10.dp),
                 ) {
                     Text("${index + 1}. ${question.text}")
-                    Text(question.correct, color = MaterialTheme.colorScheme.primary)
+                    Text(question.answerText, color = MaterialTheme.colorScheme.primary)
+                    val tags = listOfNotNull(
+                        question.type.takeIf { it != Type.SINGLE }?.label,
+                        question.topic.ifEmpty { null },
+                        LEVELS[question.level].takeIf { question.level > 0 },
+                    )
+                    if (tags.isNotEmpty()) {
+                        Text(tags.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 HorizontalDivider()
             }
@@ -187,7 +264,7 @@ fun DetailScreen(model: AppViewModel, setId: String) {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun Choices(values: List<Int>, selected: Int, label: (Int) -> String, onSelect: (Int) -> Unit) {
+private fun <T> Choices(values: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (value in values) {
             FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label(value)) })
@@ -204,106 +281,4 @@ private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit)
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null, modifier = Modifier.padding(vertical = 8.dp))
     }
-}
-
-@Composable
-fun EditScreen(model: AppViewModel, setId: String, index: Int) {
-    val set = model.set(setId) ?: return
-    val original = set.questions.getOrNull(index)
-    val initial = listOf(
-        original?.text.orEmpty(),
-        original?.correct.orEmpty(),
-        original?.wrong?.getOrNull(0).orEmpty(),
-        original?.wrong?.getOrNull(1).orEmpty(),
-        original?.wrong?.getOrNull(2).orEmpty(),
-        original?.note.orEmpty(),
-    )
-    var text by rememberSaveable { mutableStateOf(initial[0]) }
-    var correct by rememberSaveable { mutableStateOf(initial[1]) }
-    var wrong1 by rememberSaveable { mutableStateOf(initial[2]) }
-    var wrong2 by rememberSaveable { mutableStateOf(initial[3]) }
-    var wrong3 by rememberSaveable { mutableStateOf(initial[4]) }
-    var note by rememberSaveable { mutableStateOf(initial[5]) }
-    var confirmLeave by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    fun leave() {
-        if (listOf(text, correct, wrong1, wrong2, wrong3, note) == initial) {
-            model.back()
-        } else {
-            confirmLeave = true
-        }
-    }
-    BackHandler { leave() }
-
-    Page(if (original == null) "Yangi savol" else "${index + 1}-savol", onBack = { leave() }) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Field("Savol", text) { text = it }
-            Field("Töğri javob", correct) { correct = it }
-            Field("1-xato variant", wrong1) { wrong1 = it }
-            Field("2-xato variant", wrong2) { wrong2 = it }
-            Field("3-xato variant", wrong3) { wrong3 = it }
-            Field("Izoh (majburiy emas)", note) { note = it }
-            Button(
-                onClick = {
-                    // Uçtadan ortiq variant bölsa, qolganlari yöqolmaydi
-                    val extra = original?.wrong?.drop(3).orEmpty()
-                    val answer = Parsers.clean(correct)
-                    model.saveQuestion(
-                        setId,
-                        index,
-                        Question(
-                            text = Parsers.clean(text),
-                            correct = answer,
-                            wrong = Parsers.distinctWrong(answer, listOf(wrong1, wrong2, wrong3) + extra),
-                            note = Parsers.clean(note),
-                        ),
-                    )
-                },
-                enabled = text.isNotBlank() && correct.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Saqlaş") }
-            if (original != null) {
-                TextButton(onClick = { confirmDelete = true }) {
-                    Text("Savolni öçiriş", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
-
-    if (confirmLeave) {
-        Confirm(
-            title = "Özgarişlar saqlanmasinmi?",
-            text = "Yozganlaringiz yöqoladi.",
-            confirm = "Çiqiş",
-            onConfirm = model::back,
-            onDismiss = { confirmLeave = false },
-        )
-    }
-    if (confirmDelete) {
-        Confirm(
-            title = "Savol öçirilsinmi?",
-            text = original?.text.orEmpty(),
-            confirm = "Öçiriş",
-            onConfirm = { model.deleteQuestion(setId, index) },
-            onDismiss = { confirmDelete = false },
-        )
-    }
-}
-
-@Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        modifier = Modifier.fillMaxWidth(),
-    )
 }

@@ -1,6 +1,7 @@
 package uz.sinov.ilova
 
 import android.app.Application
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -18,9 +19,11 @@ import uz.sinov.ilova.data.ImportException
 import uz.sinov.ilova.data.LastResult
 import uz.sinov.ilova.data.ParseResult
 import uz.sinov.ilova.data.Parsers
+import uz.sinov.ilova.data.Printout
 import uz.sinov.ilova.data.Question
 import uz.sinov.ilova.data.QuizSet
 import uz.sinov.ilova.data.Settings
+import uz.sinov.ilova.data.Stat
 import uz.sinov.ilova.data.Store
 import uz.sinov.ilova.quiz.QuizBuilder
 import uz.sinov.ilova.quiz.Session
@@ -31,6 +34,7 @@ sealed interface Screen {
     data object Home : Screen
     data object Paste : Screen
     data class Detail(val setId: String) : Screen
+    data class Stats(val setId: String) : Screen
 
     /** index = -1 — yangi savol */
     data class Edit(val setId: String, val index: Int) : Screen
@@ -58,6 +62,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var loading by mutableStateOf(false)
         private set
 
+    /** «Matn joylaş» ekranidagi yozuv: boşqa ilovadan kelgan matn ham şu yerga qöşiladi. */
+    var pasteTitle by mutableStateOf("")
+    var pasteText by mutableStateOf("")
+
+    /** Matn qöşiladigan test; null — yangi test. */
+    var pasteTarget by mutableStateOf<String?>(null)
+
+    /** Ekran işga tuşirişi kerak bölgan tayyor "Yuboriş" oynasi. */
+    var outgoing by mutableStateOf<Intent?>(null)
+
     fun set(id: String): QuizSet? = sets.firstOrNull { it.id == id }
 
     fun open(target: Screen) {
@@ -73,11 +87,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun persist(updated: QuizSet) {
-        runCatching { store.save(updated) }.onFailure { saveFailed() }
-        sets = if (sets.any { it.id == updated.id }) {
-            sets.map { if (it.id == updated.id) updated else it }
+        // Öçib ketgan mavzu yoki daraja tanlovda qolsa, testni boşlab bölmay qoladi
+        val topics = updated.topics
+        val settings = updated.settings
+        val tidy = updated.copy(
+            settings = settings.copy(
+                topics = settings.topics.filter { it in topics },
+                level = if (updated.questions.any { it.level == settings.level }) settings.level else 0,
+            ),
+        )
+        runCatching { store.save(tidy) }.onFailure { saveFailed() }
+        sets = if (sets.any { it.id == tidy.id }) {
+            sets.map { if (it.id == tidy.id) tidy else it }
         } else {
-            listOf(updated) + sets
+            listOf(tidy) + sets
         }
     }
 
@@ -100,13 +123,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return created
     }
 
-    private fun finishImport(title: String, result: ParseResult) {
+    private fun details(result: ParseResult): String {
         val shown = result.skipped.take(5).joinToString("\n")
         val more = result.skipped.size - 5
-        val details = if (more > 0) "$shown\n…va yana $more ta" else shown
+        return if (more > 0) "$shown\n…va yana $more ta" else shown
+    }
+
+    private fun finishImport(title: String, result: ParseResult): Boolean {
+        val details = details(result)
         if (result.questions.isEmpty()) {
             message = Message("Savol topilmadi", details.ifEmpty { "Faylda jadval yoki savollar körinmadi." })
-            return
+            return false
         }
         val existed = sets.any { it.title == title.trim() }
         val created = addSet(title, result.questions)
@@ -115,7 +142,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val text = buildString {
             append("${result.questions.size} ta savol qöşildi.")
             // Ustunlar surilib ketgan bölsa darrov körinsin
-            append("\n\nBirinçi savol: ${first.text}\nTöğri javob: ${first.correct}")
+            append("\n\nBirinçi savol: ${first.text}\nTöğri javob: ${first.answerText}")
             if (existed) append("\n\nBu nomli test bor edi, yangisi \"${created.title}\" deb saqlandi.")
             result.notes.forEach { append("\n\n$it") }
             if (result.skipped.isNotEmpty()) {
@@ -123,26 +150,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         message = Message("Test qöşildi", text)
+        return true
     }
 
-    fun importFile(uri: Uri) {
+    private fun displayName(uri: Uri): String =
+        getApplication<Application>().contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?: "Test"
+
+    fun importFile(uri: Uri) = load(uri, shared = false)
+
+    /** [shared] — boşqa ilovadan kelgan matn faylida savol belgilari bölmasa, tahrirlaş uçun oçiladi. */
+    private fun load(uri: Uri, shared: Boolean) {
         if (loading) return
         loading = true
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    val resolver = getApplication<Application>().contentResolver
-                    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                        ?: "Test"
-                    val bytes = resolver.openInputStream(uri)?.use { FileReader.readLimited(it) }
+                    val name = displayName(uri)
+                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.use { FileReader.readLimited(it) }
                         ?: throw ImportException("Fayl oçilmadi.")
-                    name to FileReader.parse(name, bytes)
+                    val result = FileReader.parse(name, bytes)
+                    val raw = if (shared && result.questions.isEmpty()) FileReader.plainText(bytes) else null
+                    Triple(name.substringBeforeLast('.'), result, raw)
                 }
             }
             loading = false
             outcome
-                .onSuccess { (name, result) -> finishImport(name.substringBeforeLast('.'), result) }
+                .onSuccess { (name, result, raw) ->
+                    if (raw != null) editText(name, raw) else finishImport(name, result)
+                }
                 .onFailure { error ->
                     // Texnik xato matni foydalanuvçiga hech narsa demaydi
                     val reason = (error as? ImportException)?.message
@@ -153,8 +192,50 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importText(title: String, text: String) {
-        finishImport(title, Parsers.fromText(text))
+    private fun editText(title: String, text: String) {
+        if (pasteTitle.isBlank()) pasteTitle = title
+        pasteText = if (pasteText.isBlank()) text else "${pasteText.trimEnd()}\n\n$text"
+        screen = Screen.Paste
+    }
+
+    /** Boşqa ilovadan "Ulaşiş" orqali kelgan matn yoki fayl. */
+    fun receive(text: String?, uri: Uri?) {
+        if (session != null) leaveQuiz()
+        if (uri != null) {
+            load(uri, shared = true)
+        } else if (!text.isNullOrBlank()) {
+            editText("", text)
+        }
+    }
+
+    fun clearPaste() {
+        pasteTitle = ""
+        pasteText = ""
+        pasteTarget = null
+    }
+
+    /** «Matn joylaş»dagi savollarni yangi yoki tanlangan testga qöşadi. */
+    fun importPaste() {
+        val result = Parsers.fromText(pasteText)
+        val target = pasteTarget?.let { set(it) }
+        if (target == null) {
+            if (finishImport(pasteTitle, result)) clearPaste()
+        } else if (result.questions.isEmpty()) {
+            message = Message("Savol topilmadi", details(result))
+        } else {
+            persist(target.copy(questions = target.questions + result.questions))
+            screen = Screen.Detail(target.id)
+            message = Message("Savollar qöşildi", "\"${target.title}\": ${result.questions.size} ta savol qöşildi.")
+            clearPaste()
+        }
+    }
+
+    /** Bir neça testdan bitta umumiy test: mavzusiz savollar öz testining nomini mavzu qilib oladi. */
+    fun combine(ids: List<String>, title: String) {
+        val questions = ids.mapNotNull(::set).flatMap { source ->
+            source.questions.map { it.copy(topic = it.topic.ifEmpty { source.title }) }
+        }
+        screen = Screen.Detail(addSet(title, questions).id)
     }
 
     fun newEmptySet(title: String) {
@@ -191,28 +272,57 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         store.delete(id)
         sets = sets.filterNot { it.id == id }
         saved = saved - id
+        if (pasteTarget == id) pasteTarget = null
         screen = Screen.Home
+    }
+
+    private fun shareFile(title: String, extension: String, write: (File) -> Unit): File {
+        val dir = File(getApplication<Application>().cacheDir, "share").apply { mkdirs() }
+        val safeName = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60)
+        return File(dir, "$safeName.$extension").also(write)
+    }
+
+    private fun sendIntent(file: File, type: String): Intent {
+        val context = getApplication<Application>()
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(type)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(file.name, uri)
+        return send
+    }
+
+    private fun sendFailed() {
+        message = Message("Yuborib bölmadi", "Fayl tayyorlanmadi yoki uni oladigan ilova yöq.")
     }
 
     /** Testni matn fayli qilib boşqa ilovaga uzatadi; qabul qilgan tomon "Fayldan qöşiş" bilan oçadi. */
     fun shareIntent(id: String): Intent? {
         val current = set(id) ?: return null
         return runCatching {
-            val context = getApplication<Application>()
-            val dir = File(context.cacheDir, "share").apply { mkdirs() }
-            val safeName = current.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60)
-            val file = File(dir, "$safeName.txt")
-            file.writeText(Parsers.toText(current.questions))
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-            val send = Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_STREAM, uri)
+            val file = shareFile(current.title, "txt") { it.writeText(Parsers.toText(current.questions)) }
+            val send = sendIntent(file, "text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "Sinov ilovasida \"Fayldan qöşiş\" orqali oçing.")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             Intent.createChooser(send, "Testni yuboriş")
-        }.onFailure {
-            message = Message("Yuborib bölmadi", "Fayl tayyorlanmadi yoki uni oladigan ilova yöq.")
-        }.getOrNull()
+        }.onFailure { sendFailed() }.getOrNull()
+    }
+
+    /** Test varaqasini (variantlar va javoblar kaliti bilan) PDF qilib yuborişga tayyorlaydi. */
+    fun printPdf(id: String) {
+        val current = set(id) ?: return
+        viewModelScope.launch {
+            runCatching {
+                val file = withContext(Dispatchers.IO) {
+                    shareFile(current.title, "pdf") { target ->
+                        target.outputStream().use {
+                            PdfWriter.write(Printout.of(current.title, current.questions), it)
+                        }
+                    }
+                }
+                outgoing = Intent.createChooser(sendIntent(file, "application/pdf"), "PDF yuboriş")
+            }.onFailure { sendFailed() }
+        }
     }
 
     private fun begin(started: Session?) {
@@ -241,7 +351,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 questions ?: current.weakQuestions,
                 current.questions,
                 // Hamma xato savollar beriladi
-                current.settings.copy(count = 0),
+                current.settings.copy(count = 0, topics = emptyList(), level = 0, minutes = 0),
                 mistakeRound = true,
             ),
         )
@@ -251,15 +361,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         begin(saved[id] ?: return)
     }
 
-    fun answer(option: String?) = update(session?.answer(option))
+    fun answer(value: List<String>?) = update(session?.answer(value))
 
     fun next() = update(session?.advance())
+
+    fun goTo(index: Int) = update(session?.goTo(index))
 
     fun tick(millis: Long) = update(session?.tick(millis))
 
     fun finishEarly() {
         val current = session ?: return
-        if (current.answers.isEmpty()) leaveQuiz() else update(current.finish())
+        // Mashqda hech narsaga javob berilmagan bölsa, natija yöq
+        if (current.answers.isEmpty() && current.showAnswers) leaveQuiz() else update(current.finish())
     }
 
     private fun update(updated: Session?) {
@@ -275,12 +388,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun complete(done: Session) {
         set(done.setId)?.let { current ->
-            val last = if (done.mistakeRound) {
-                current.last
-            } else {
-                LastResult(done.correctCount, done.answeredCount, done.totalSeconds)
+            val result = LastResult(
+                correct = done.correctCount,
+                total = done.scoredCount,
+                seconds = done.totalSeconds,
+                at = System.currentTimeMillis(),
+                exam = !done.showAnswers,
+            )
+            val stats = current.stats.toMutableMap()
+            for ((key, right) in done.outcomes()) {
+                val old = stats[key] ?: Stat(0, 0)
+                stats[key] = Stat(old.asked + 1, old.wrong + if (right) 0 else 1)
             }
-            persist(current.copy(last = last, weak = done.updatedWeak(current.weak)))
+            persist(
+                current.copy(
+                    last = if (done.mistakeRound) current.last else result,
+                    history = if (done.mistakeRound) {
+                        current.history
+                    } else {
+                        (current.history + result).takeLast(QuizSet.HISTORY_LIMIT)
+                    },
+                    weak = done.updatedWeak(current.weak),
+                    stats = stats,
+                ),
+            )
         }
         if (!done.mistakeRound) deleteSaved(done.setId)
         screen = Screen.Result
@@ -309,6 +440,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun back() {
         when (val current = screen) {
             is Screen.Edit -> screen = Screen.Detail(current.setId)
+            is Screen.Stats -> screen = Screen.Detail(current.setId)
             Screen.Result -> leaveQuiz()
             else -> screen = Screen.Home
         }

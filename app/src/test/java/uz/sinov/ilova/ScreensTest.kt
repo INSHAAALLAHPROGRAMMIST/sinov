@@ -77,7 +77,12 @@ class ScreensTest {
         act { open(Screen.Paste) }
         shot("$prefix-02-matn-joylash")
 
-        act { importText("Ingliz tili: yakuniy imtihon savollari (grammatika)", sample) }
+        act {
+            pasteTitle = "Ingliz tili: yakuniy imtihon savollari (grammatika)"
+            pasteText = sample
+        }
+        shot("$prefix-02b-matn-tayyor")
+        act { importPaste() }
         shot("$prefix-03-qoshildi-xabari")
         act { dismissMessage() }
         val id = model.sets.first().id
@@ -87,7 +92,9 @@ class ScreensTest {
         shot("$prefix-05-tahrir")
 
         act {
-            importText("Variantsiz", (1..60).joinToString("\n") { "Savol $it\tJavob $it" })
+            pasteTitle = "Variantsiz"
+            pasteText = (1..60).joinToString("\n") { "Savol $it\tJavob $it" }
+            importPaste()
             dismissMessage()
         }
         shot("$prefix-06-katta-variantsiz-test")
@@ -97,7 +104,7 @@ class ScreensTest {
             startQuiz(id)
         }
         shot("$prefix-07-savol")
-        act { answer(session!!.current.options.first { it != session!!.current.question.correct }) }
+        act { answer(listOf(session!!.current.options.first { it != session!!.current.question.correct })) }
         shot("$prefix-08-xato-javob")
         rule.onNodeWithContentDescription("Orqaga").performClick()
         shot("$prefix-09-toxtatildi")
@@ -111,7 +118,7 @@ class ScreensTest {
             next()
         }
         shot("$prefix-12-uzun-savol")
-        act { answer(session!!.current.question.correct) }
+        act { answer(listOf(session!!.current.question.correct)) }
         shot("$prefix-13-togri-javob")
         act {
             next()
@@ -122,7 +129,61 @@ class ScreensTest {
         shot("$prefix-15-natija")
         act { back() }
         shot("$prefix-16-xatolar-tugmasi")
+        act { open(Screen.Stats(id)) }
+        shot("$prefix-17-tarix")
+
+        act {
+            open(Screen.Home)
+            pasteTitle = "Aralaş turlar"
+            pasteText = mixed
+            importPaste()
+            dismissMessage()
+        }
+        val other = model.sets.first { it.title == "Aralaş turlar" }.id
+        shot("$prefix-18-mavzuli-test")
+        act { open(Screen.Edit(other, 2)) }
+        shot("$prefix-19-moslik-tahriri")
+        act {
+            updateSettings(other, set(other)!!.settings.copy(shuffleQuestions = false, showAnswers = false, minutes = 10))
+            startQuiz(other)
+        }
+        listOf("bir-neca", "yozma", "moslik", "tartib").forEachIndexed { i, name ->
+            shot("$prefix-2$i-$name")
+            act { next() }
+        }
+        shot("$prefix-24-imtihon-natijasi")
+        act {
+            leaveQuiz()
+            updateSettings(other, set(other)!!.settings.copy(showAnswers = true))
+            startQuiz(other)
+            answer(set(other)!!.questions[0].corrects)
+        }
+        shot("$prefix-25-mashq-bir-neca-javob")
     }
+
+    private val mixed = """
+        @ Geografiya
+        # Qaysilari daryo?
+        + Amudaryo
+        + Sirdaryo
+        - Orol
+        - Çimyon
+
+        # Özbekiston poytaxti qaysi şahar?
+        > Toşkent
+
+        # Poytaxtlarni moslang
+        ~ Fransiya | Parij
+        ~ Yaponiya | Tokio
+        ~ Misr | Qohira
+
+        @ Informatika
+        # Kiçikdan kattaga tartiblang
+        ^ bit
+        ^ bayt
+        ^ kilobayt
+        ! oson
+    """.trimIndent()
 
     @Test
     fun yorug() = tour("yorug")

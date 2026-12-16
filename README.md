@@ -2,19 +2,49 @@
 
 Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose).
 
+## Imkoniyatlar
+
+- Savol turlari: bitta javob, bir neça javob, yozma javob (son yoki matn), tartiblaş, moslaştiriş.
+- Mashq (javob darhol körinadi) va imtihon (javobni özgartiriş, ötkazib yuboriş, umumiy vaqt, ekran rasmini taqiqlaş) rejimlari.
+- Mavzu va qiyinlik, mavzulardan teng miqdorda savol tanlaş, bir neça testni birlaştiriş.
+- 5 ballik baho, natijalar tarixi, eng köp xato qilingan savollar.
+- Test varaqasini javoblar kaliti bilan PDF qilib yuboriş.
+- Boşqa ilovadan «Ulaşiş» orqali matn yoki fayl qabul qiliş.
+
 ## Savollarni kiritiş
 
-- Word (.docx) yoki Excel (.xlsx) jadvali: 1-ustun savol, 2-ustun töğri javob, keyingilari xato variantlar. "Izoh" sarlavhali ustun izoh böladi.
+- Word (.docx) yoki Excel (.xlsx) jadvali: 1-ustun savol, 2-ustun töğri javob, keyingilari xato variantlar. Sarlavhali jadvalga "Izoh", "Tur", "Mavzu", "Qiyinlik" ustunlarini qöşsa böladi. Tur: `bir neça`, `yozma`, `tartib`, `moslik` (javoblar bitta katakda `;` bilan; moslikda `çap | öng`).
 - CSV: şu tartibda.
 - Matn:
 
 ```
+@ Matematika
 # 2 + 2 neçaga teng?
 - 3
 + 4
 - 5
+! oson
 = izoh (majburiy emas)
+
+# Juft sonlarni belgilang
++ 2
++ 4
+- 5
+
+# 12 ning yarmi?
+> 6
+
+# Ösiş tartibida joylang
+^ 1
+^ 2
+^ 3
+
+# Poytaxtlarni moslang
+~ Fransiya | Parij
+~ Yaponiya | Tokio
 ```
+
+"1. savol / A) variant / Javob: B" körinişidagi matnni «Matn joylaş» ekranidagi tugma şu belgilarga ötkazadi.
 
 ## Yiğiş
 

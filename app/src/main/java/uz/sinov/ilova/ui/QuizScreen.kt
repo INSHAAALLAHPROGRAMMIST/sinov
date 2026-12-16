@@ -1,26 +1,26 @@
 package uz.sinov.ilova.ui
 
+import android.app.Activity
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,12 +33,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -46,13 +46,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import uz.sinov.ilova.AppViewModel
+import uz.sinov.ilova.data.Type
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuizScreen(model: AppViewModel) {
     val session = model.session ?: return
     val item = session.current
+    val question = item.question
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    var confirmFinish by rememberSaveable { mutableStateOf(false) }
+    var showMap by rememberSaveable { mutableStateOf(false) }
     BackHandler { confirmLeave = true }
 
     // Imtihon paytida ekran öçib qolmasin
@@ -62,7 +66,15 @@ fun QuizScreen(model: AppViewModel) {
         onDispose { view.keepScreenOn = false }
     }
 
-    // Vaqt faqat ekran oldinda va tasdiq oynasi yopiq paytda ketadi
+    // Himoyalangan imtihon: ekran rasmi va yozib oliş taqiqlanadi
+    val window = (LocalContext.current as? Activity)?.window
+    val secure = !session.showAnswers && model.set(session.setId)?.settings?.secure == true
+    DisposableEffect(window, secure) {
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+
+    // Vaqt faqat ekran oldinda va çiqiş oynasi yopiq paytda ketadi
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, confirmLeave) {
         if (confirmLeave) return@LaunchedEffect
@@ -90,12 +102,14 @@ fun QuizScreen(model: AppViewModel) {
 
     // Har savol yuqoridan boşlanadi
     val scroll = remember(session.index) { ScrollState(0) }
+    val last = session.index == session.items.lastIndex
 
     Page("${session.index + 1} / ${session.items.size}", onBack = { confirmLeave = true }) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -107,11 +121,15 @@ fun QuizScreen(model: AppViewModel) {
                 drawStopIndicator = {},
             )
 
+            if (session.limitSeconds > 0) {
+                Text("Qolgan vaqt: ${clock(session.secondsLeft)}", style = MaterialTheme.typography.titleMedium)
+            }
             val chosen = session.answers[session.index]
-            if (session.answered) {
-                val (verdict, color) = when (chosen) {
-                    null -> "⏱ Vaqt tugadi" to wrongStrong()
-                    item.question.correct -> "✓ Töğri" to rightStrong()
+            if (session.revealed) {
+                val correct = session.isCorrect(session.index)
+                val (verdict, color) = when {
+                    chosen == null -> "⏱ Vaqt tugadi" to wrongStrong()
+                    correct -> "✓ Töğri" to rightStrong()
                     else -> "✗ Xato" to wrongStrong()
                 }
                 Text(
@@ -121,63 +139,102 @@ fun QuizScreen(model: AppViewModel) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
+                // Variantli savolda töğrisi variantlarning özida belgilanadi
+                if (!correct && question.type != Type.SINGLE && question.type != Type.MULTI) {
+                    Text("Töğri javob: ${question.answerText}", color = rightStrong())
+                }
             } else if (session.secondsPerQuestion > 0) {
                 val left = ((session.questionMillisLeft + 999) / 1000).toInt()
                 Text("Vaqt: ${clock(left)}", style = MaterialTheme.typography.titleLarge)
             }
 
             Text(
-                item.question.text,
+                question.text,
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.semantics { heading() },
             )
 
-            for (option in item.options) {
-                val right = session.answered && option == item.question.correct
-                val wrong = session.answered && !right && option == chosen
-                val state = when {
-                    right -> "Töğri javob"
-                    wrong -> "Siz tanlagan xato javob"
-                    else -> ""
-                }
-                Surface(
-                    onClick = { if (ready) model.answer(option) },
-                    color = when {
-                        right -> rightColor()
-                        wrong -> wrongColor()
-                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = when {
-                        right -> BorderStroke(3.dp, rightStrong())
-                        wrong -> BorderStroke(3.dp, wrongStrong())
-                        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().semantics { stateDescription = state },
-                ) {
-                    // Rangni ajrata olmaydiganlar uçun belgi ham qöyiladi
-                    val mark = when {
-                        right -> "✓  "
-                        wrong -> "✗  "
-                        else -> ""
-                    }
-                    Text(
-                        mark + option,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (right || wrong) FontWeight.Bold else null,
-                    )
-                }
-            }
+            AnswerArea(session, ready, model::answer)
 
-            if (session.answered) {
-                if (item.question.note.isNotBlank()) Text(item.question.note)
-                Button(onClick = { if (ready) model.next() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (session.index == session.items.lastIndex) "Natijani köriş" else "Keyingisi")
+            if (session.showAnswers) {
+                if (session.revealed) {
+                    if (question.note.isNotBlank()) Text(question.note)
+                    Button(onClick = { if (ready) model.next() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (last) "Natijani köriş" else "Keyingisi")
+                    }
+                }
+            } else {
+                val forward: () -> Unit = {
+                    if (ready) {
+                        if (last) {
+                            confirmFinish = true
+                        } else {
+                            model.next()
+                        }
+                    }
+                }
+                val forwardLabel = if (last) "Yakunlaş" else "Keyingisi"
+                if (session.canGoBack && session.index > 0) {
+                    ButtonPair("Oldingi", { model.goTo(session.index - 1) }, forwardLabel, forward)
+                } else {
+                    Button(onClick = forward, modifier = Modifier.fillMaxWidth()) { Text(forwardLabel) }
+                }
+                if (session.canGoBack) {
+                    TextButton(onClick = { showMap = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text("Savollar (${session.answeredCount}/${session.items.size} belgilangan)")
+                    }
                 }
             }
         }
+    }
+
+    if (showMap) {
+        AlertDialog(
+            onDismissRequest = { showMap = false },
+            title = { Text("Savollar") },
+            text = {
+                FlowRow(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (i in session.items.indices) {
+                        // Belgilanganlari tanlangan holda körinadi
+                        FilterChip(
+                            selected = i in session.answers,
+                            onClick = {
+                                showMap = false
+                                model.goTo(i)
+                            },
+                            label = { Text(if (i == session.index) "[${i + 1}]" else "${i + 1}") },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMap = false
+                    confirmFinish = true
+                }) { Text("Yakunlaş") }
+            },
+            dismissButton = { TextButton(onClick = { showMap = false }) { Text("Yopiş") } },
+        )
+    }
+
+    if (confirmFinish) {
+        Confirm(
+            title = "Test yakunlansinmi?",
+            text = if (session.unansweredCount > 0) {
+                "${session.unansweredCount} ta savolga javob berilmagan, ular xato hisoblanadi."
+            } else {
+                "Hamma savolga javob berilgan."
+            },
+            confirm = "Yakunlaş",
+            onConfirm = {
+                confirmFinish = false
+                model.finishEarly()
+            },
+            onDismiss = { confirmFinish = false },
+        )
     }
 
     if (confirmLeave) {
@@ -204,76 +261,5 @@ fun QuizScreen(model: AppViewModel) {
             },
             confirmButton = {},
         )
-    }
-}
-
-@Composable
-fun ResultScreen(model: AppViewModel) {
-    val session = model.session ?: return
-    val mistakes = session.mistakes
-
-    Page("Natija", onBack = model::leaveQuiz) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${session.percent}%", style = MaterialTheme.typography.displayLarge)
-                    Text(
-                        "${session.answeredCount} ta savoldan ${session.correctCount} tasi töğri, " +
-                            "${mistakes.size} tasi xato",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (session.unansweredCount > 0) {
-                        Text("${session.unansweredCount} ta savolga javob berilmadi, ular hisobga olinmadi.")
-                    }
-                    Text("Sarflangan vaqt: ${clock(session.totalSeconds)}")
-                    if (mistakes.isNotEmpty()) {
-                        Button(
-                            onClick = {
-                                model.startMistakes(session.setId, mistakes.map { session.items[it].question })
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Xatolar ustida işlaş (${mistakes.size})") }
-                    }
-                    // Tugallanmagan imtihon bölsa, uni bilmasdan öçirib yubormaslik uçun
-                    if (model.saved[session.setId] == null) {
-                        OutlinedButton(
-                            onClick = { model.startQuiz(session.setId) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Testni qayta işlaş") }
-                    }
-                    OutlinedButton(onClick = model::leaveQuiz, modifier = Modifier.fillMaxWidth()) {
-                        Text("Test sahifasiga qaytiş")
-                    }
-                }
-            }
-            items(mistakes) { index ->
-                val question = session.items[index].question
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(question.text, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            session.answers[index]?.let { "✗ Sizning javobingiz: $it" }
-                                ?: "✗ Javob berilmadi (vaqt tugadi)",
-                            color = wrongStrong(),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            "✓ Töğri javob: ${question.correct}",
-                            color = rightStrong(),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (question.note.isNotBlank()) {
-                            Text(question.note, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
