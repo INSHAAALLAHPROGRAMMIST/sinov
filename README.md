@@ -1,6 +1,10 @@
 # Sinov
 
-Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose).
+Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose). Reklama, akkaunt va internet ruxsati yöq.
+
+## Yuklab olış
+
+[Release sahifasi](https://github.com/INSHAAALLAHPROGRAMMIST/sinov/releases): hozirgi versiya **v0.1.9** (sinov versiyasi, Android 8.0+). `sinov-0.1.9.apk` faylini yuklab, telefonda oçing; Android «nomalum manbadan örnatiş»ga ruxsat söraşi mumkin. Eski versiya ustiga örnatiladi, testlaringiz saqlanadi.
 
 ## Imkoniyatlar
 
@@ -45,6 +49,15 @@ Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose).
 ```
 
 "1. savol / A) variant / Javob: B" körinişidagi matnni «Matn joylaş» ekranidagi tugma şu belgilarga ötkazadi.
+
+PDF'dan olinadigan matn uçun [PDF Körgiç](https://github.com/INSHAAALLAHPROGRAMMIST/pdf-korgich)da «Ulaşiş» → «Matnni yuboriş» → Sinov.
+
+## Çegaralar
+
+- Savolga rasm yoki formula qöşib bölmaydi; Word va Excel'dagi rasmlar öqilmaydi.
+- Test fayli parollanmaydi: uni olgan kişi töğri javoblarni ham köradi.
+- Ekran rasmini taqiqlaş boşqa telefon bilan suratga olişni töxtata olmaydi.
+- Natijalar faqat şu telefonda saqlanadi, öqituvçiga özi yiğilmaydi («Natijani yuboriş» matn qilib uzatadi).
 
 ## Yiğiş
 

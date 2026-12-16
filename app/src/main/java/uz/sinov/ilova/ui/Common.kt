@@ -97,8 +97,14 @@ fun wrongStrong(): Color = if (isSystemInDarkTheme()) Color(0xFFFF9E9E) else Col
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Page(title: String, onBack: (() -> Unit)? = null, content: @Composable (PaddingValues) -> Unit) {
+fun Page(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
     Scaffold(
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = {
