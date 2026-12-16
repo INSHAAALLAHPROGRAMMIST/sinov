@@ -63,3 +63,9 @@ PDF'dan olinadigan matn uçun [PDF Körgiç](https://github.com/INSHAAALLAHPROGR
 
 Kompyuterga JDK yoki Android SDK örnatiş şart emas: GitHub Actions'dagi `build` oqimi
 har push'da testlarni yurgizadi, APK esa faqat qölda işga tuşirilganda yiğiladi.
+
+## Litsenziya
+
+Bu loyiha **Hippocratic License 3.0** (Copyleft va Military Activities modullari) hamda muallifning qö'şimça shartlari ostida beriladi: [`LICENSE`](LICENSE) (huquqiy kuçi inglizça matnda), özbekça tuşuntirma: [`LICENSE-uz.md`](LICENSE-uz.md).
+
+Qisqaça: kod bepul va oçiq, lekin **qurol va mudofaa sanoatida, insonlar hayotiga xavf soluvçi tizimlarda, harom oziq-ovqat sanoatida hamda inson axloqi, taʼlimi va tarbiyasiga ziyon yetkazuvçi sohalarda işlatilmaydi.** Bu litsenziya işlatiş sohasini çeklagani uçun «oçiq manba» (OSI) litsenziyasi emas. Ilovadan oddiy foydalanuvçi sifatida bemalol foydalanaverasiz.
