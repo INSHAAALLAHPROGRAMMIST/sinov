@@ -2,6 +2,8 @@
 
 Internetsiz işlaydigan test ilovasi (Android, Kotlin, Jetpack Compose). Reklama, akkaunt va internet ruxsati yöq.
 
+Sahifasi va yuklab oliş: [asqotar.uz/ilova/sinov](https://asqotar.uz/ilova/sinov/)
+
 <img src="docs/ekran-royxat.png" width="260" alt="Ekran rasmi"> <img src="docs/ekran-natija.png" width="260" alt="Ekran rasmi">
 
 ## Yuklab oliş
